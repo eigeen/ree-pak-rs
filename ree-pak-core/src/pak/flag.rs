@@ -111,7 +111,8 @@ bitflags! {
         /// When this flag is set, some entries may store `offset` as a chunk index
         /// (see `PakEntry::offset_is_chunk_index()`).
         const CHUNK_TABLE = 1 << 5;
-        const BIT06 = 1 << 6;
+        /// Pak contains an entry remap table after the TOC: `u64 count` followed by `count * 16` bytes.
+        const ENTRY_REMAP = 1 << 6;
         const BIT07 = 1 << 7;
         const BIT08 = 1 << 8;
         const BIT09 = 1 << 9;
@@ -126,7 +127,11 @@ bitflags! {
 
 impl FeatureFlags {
     const SUPPORTED_BITS: u16 =
-        Self::EXTRA_DATA.bits() | Self::ENTRY_ENCRYPTION.bits() | Self::EXTRA_U32.bits() | Self::CHUNK_TABLE.bits();
+        Self::EXTRA_DATA.bits()
+        | Self::ENTRY_ENCRYPTION.bits()
+        | Self::EXTRA_U32.bits()
+        | Self::CHUNK_TABLE.bits()
+        | Self::ENTRY_REMAP.bits();
 
     /// Back-compat alias for older versions of this crate (bit 0x4).
     pub const BIT02: FeatureFlags = FeatureFlags::EXTRA_DATA;

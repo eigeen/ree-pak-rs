@@ -34,6 +34,9 @@ pub struct PakHeader {
         with = "crate::serde_util::serde_bytes_hex"
     )]
     pub(crate) extra_data: Vec<u8>,
+    /// Raw entry remap records (meaning not yet known). Present when [`FeatureFlags::ENTRY_REMAP`] is set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) entry_remaps: Vec<[u32; 4]>,
 }
 
 impl Default for PakHeader {
@@ -47,6 +50,7 @@ impl Default for PakHeader {
             hash: 0,
             unk_u32_sig: 0,
             extra_data: Vec::new(),
+            entry_remaps: Vec::new(),
         }
     }
 }
@@ -86,6 +90,10 @@ impl PakHeader {
 
     pub fn extra_data(&self) -> &[u8] {
         &self.extra_data
+    }
+
+    pub fn entry_remaps(&self) -> &[[u32; 4]] {
+        &self.entry_remaps
     }
 
     pub fn into_bytes(self) -> Vec<u8> {
@@ -146,6 +154,7 @@ impl PakHeader {
             hash: this.hash,
             unk_u32_sig: 0, // TODO
             extra_data: Vec::new(),
+            entry_remaps: Vec::new(),
         })
     }
 }

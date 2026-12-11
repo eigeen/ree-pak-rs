@@ -100,6 +100,16 @@ where
         reader.read_exact(&mut extra)?;
         header.extra_data = extra.to_vec();
     }
+    if header.feature.contains(FeatureFlags::ENTRY_REMAP) {
+        let count = reader.read_u64::<LE>()?;
+        header.entry_remaps = (0..count)
+            .map(|_| -> Result<[u32; 4]> {
+                let mut record = [0u32; 4];
+                reader.read_u32_into::<LE>(&mut record)?;
+                Ok(record)
+            })
+            .collect::<Result<_>>()?;
+    }
     // decrypt
     if header.feature.contains(FeatureFlags::ENTRY_ENCRYPTION) {
         let mut raw_key = [0; 128];
@@ -149,4 +159,32 @@ where
     }
 
     Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entry_remap_table_is_consumed_before_chunk_table() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"KPKA");
+        bytes.extend_from_slice(&[4, 2]);
+        bytes.extend_from_slice(&FeatureFlags::ENTRY_REMAP.bits().to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes()); // total_files
+        bytes.extend_from_slice(&0u32.to_le_bytes()); // hash
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        for value in [1u32, 2, 3, 4] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(b"NEXT");
+
+        let mut reader = Cursor::new(bytes);
+        let metadata = read_metadata(&mut reader).unwrap();
+
+        assert_eq!(metadata.header().entry_remaps(), [[1, 2, 3, 4]]);
+        let mut next = [0u8; 4];
+        reader.read_exact(&mut next).unwrap();
+        assert_eq!(&next, b"NEXT");
+    }
 }
