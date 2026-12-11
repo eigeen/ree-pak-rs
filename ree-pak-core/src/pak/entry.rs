@@ -164,6 +164,7 @@ impl From<spec::EntryV1> for PakEntry {
             hash_name_lower: value.hash_name_lower,
             hash_name_upper: value.hash_name_upper,
             offset: EntryOffset::FileOffset(value.offset),
+            compressed_size: value.uncompressed_size,
             uncompressed_size: value.uncompressed_size,
             ..Default::default()
         }

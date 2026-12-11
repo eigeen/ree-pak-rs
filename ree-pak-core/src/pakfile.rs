@@ -527,6 +527,32 @@ mod tests {
     }
 
     #[test]
+    fn opens_v1_stored_entry_without_reading_past_it() {
+        use crate::spec::{EntryV1, Header};
+
+        let payload = b"stored V1 entry";
+        let header = Header {
+            magic: *b"KPKA",
+            major_version: 2,
+            minor_version: 0,
+            feature: 0,
+            total_files: 1,
+            hash: 0,
+        };
+        let entry = EntryV1 {
+            offset: (Header::SIZE + EntryV1::SIZE) as u64,
+            uncompressed_size: payload.len() as u64,
+            hash_name_lower: 0,
+            hash_name_upper: 0,
+        };
+        let data = [header.into_bytes().as_slice(), &entry.into_bytes(), payload, b"trailing bytes"].concat();
+        let pak = PakFile::from_reader(std::io::Cursor::new(data)).unwrap();
+        let mut actual = Vec::new();
+        pak.open_entry(&pak.metadata().entries()[0]).unwrap().read_to_end(&mut actual).unwrap();
+        assert_eq!(actual, payload);
+    }
+
+    #[test]
     fn cloneable_file_independent_cursor() {
         let path = temp_path("cloneablefile_cursor");
 
