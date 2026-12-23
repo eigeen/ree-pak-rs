@@ -1,7 +1,7 @@
 use std::{io::Read, sync::LazyLock};
 
 use byteorder::{LE, ReadBytesExt};
-use num::BigUint;
+use num::{BigUint, CheckedDiv};
 
 const MODULUS: [u8; 33] = [
     0x13, 0xD7, 0x9C, 0x89, 0x88, 0x91, 0x48, 0x10, 0xD7, 0xAA, 0x78, 0xAE, 0xF8, 0x59, 0xDF, 0x7D, 0x3C, 0x43, 0xA0,
@@ -19,8 +19,9 @@ pub fn decrypt_resource_data<R>(reader: &mut R) -> std::io::Result<Vec<u8>>
 where
     R: Read,
 {
-    let decrypted_size = reader.read_u64::<LE>()?;
-    let mut decrypted_data = Vec::with_capacity((decrypted_size + 1) as usize);
+    // The size of the decrypted data, which ends with its last non-zero byte below.
+    let _decrypted_size = reader.read_u64::<LE>()?;
+    let mut decrypted_data = Vec::new();
 
     loop {
         let mut chunk_buf = [0u8; 128];
@@ -36,7 +37,9 @@ where
         let data = BigUint::from_bytes_le(&chunk_buf[64..128]);
 
         let r#mod = key.modpow(&EXPONENT_INT, &MODULUS_INT);
-        let result = data / r#mod;
+        let result = data
+            .checked_div(&r#mod)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid resource key"))?;
 
         let digits = result.to_u64_digits().first().cloned();
         if let Some(digits) = digits {

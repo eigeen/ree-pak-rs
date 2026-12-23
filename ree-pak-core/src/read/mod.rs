@@ -86,8 +86,12 @@ where
     let mut header = PakHeader::try_from_spec_with_strict_feature_flags(spec_header, options.strict_feature_flags)?;
 
     // read entries
-    let mut entry_table_bytes = vec![0; (header.entry_size() * header.total_files()) as usize];
-    reader.read_exact(&mut entry_table_bytes)?;
+    // Read up to the declared size instead of allocating it: a damaged header can declare far more than the file has.
+    let table_size = u64::from(header.entry_size()) * u64::from(header.total_files());
+    let mut entry_table_bytes = Vec::new();
+    if reader.by_ref().take(table_size).read_to_end(&mut entry_table_bytes)? as u64 != table_size {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+    }
 
     if header.feature.contains(FeatureFlags::EXTRA_U32) {
         // a unknown appended u32 value.
@@ -164,6 +168,26 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn declared_sizes_beyond_the_file_fail_instead_of_allocating() {
+        let header = |features: FeatureFlags, total_files: u32| {
+            let mut bytes = b"KPKA\x04\x02".to_vec();
+            bytes.extend_from_slice(&features.bits().to_le_bytes());
+            bytes.extend_from_slice(&total_files.to_le_bytes());
+            bytes.extend_from_slice(&0u32.to_le_bytes());
+            bytes
+        };
+        // 48 bytes for each of these entries is 0 in 32 bits.
+        assert!(read_metadata(&mut Cursor::new(header(FeatureFlags::empty(), 0x1000_0000))).is_err());
+        assert!(read_metadata(&mut Cursor::new(header(FeatureFlags::empty(), u32::MAX))).is_err());
+
+        let table = [0x10000u32.to_le_bytes(), u32::MAX.to_le_bytes()].concat();
+        assert!(chunk_table::read_chunk_table(&mut Cursor::new(table)).is_err());
+
+        let sized = [u64::MAX.to_le_bytes().to_vec(), vec![0; 128]].concat();
+        assert!(pak::decrypt_resource_data(&mut Cursor::new(sized)).is_err(), "a key of zeros divides by zero");
+    }
 
     #[test]
     fn entry_remap_table_is_consumed_before_chunk_table() {

@@ -30,7 +30,12 @@ fn decrypt_key(enc_key: &[u8]) -> Vec<u8> {
     let enc_key_int = BigUint::from_bytes_le(&resize_key(enc_key));
     let result_int = enc_key_int.modpow(&EXPONENT_INT, &MODULUS_INT);
 
-    result_int.to_bytes_le()
+    // High zero bytes are left out, but the key is always 32 bytes long.
+    let mut key = result_int.to_bytes_le();
+    if key.len() < 32 {
+        key.resize(32, 0);
+    }
+    key
 }
 
 fn resize_key(key: &[u8]) -> Vec<u8> {

@@ -70,7 +70,8 @@ where
     let block_size = reader.read_u32::<LE>()?;
     let count = reader.read_u32::<LE>()?;
 
-    let mut chunks = Vec::with_capacity(count as usize);
+    // The count of a damaged file is not to be trusted with memory.
+    let mut chunks = Vec::with_capacity(count.min(1 << 16) as usize);
     for _ in 0..count {
         let start_low = reader.read_u32::<LE>()?;
         let meta = reader.read_u32::<LE>()?;
