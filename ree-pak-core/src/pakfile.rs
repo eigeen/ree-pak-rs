@@ -9,13 +9,17 @@ use crate::pak::{ChunkCompressionType, EntryOffset, FeatureFlags, PakEntry, PakM
 use crate::read::chunk_table::ChunkTable;
 use crate::read::{self, PakReadOptions, entry::PakEntryReader};
 
+/// The most of an entry's stored bytes to buffer.
+const ENTRY_BUFFER_SIZE: u64 = 128 * 1024;
+
 /// A pak reader that can be cheaply cloned for independent seeking/reading.
 ///
 /// [`PakFile`] uses `try_clone()` to open multiple entries concurrently (e.g. parallel extraction),
 /// so the underlying reader must support independent cursors.
 ///
 /// - `std::fs::File` does **not** provide independent cursors when cloned at the OS-handle level (`try_clone` shares
-///   the underlying file pointer). This crate avoids that by using memory-mapped I/O for file-backed readers.
+///   the underlying file pointer). [`CloneableFile`] avoids that by reading at positions of its own, [`MmapFile`] by
+///   mapping the file into memory.
 /// - In-memory readers like `std::io::Cursor<Vec<u8>>` are `Clone`, and therefore implement [`PakReader`]
 ///   via the blanket impl below.
 pub trait PakReader: Read + Seek + Send + Sync {
@@ -106,71 +110,150 @@ impl PakReader for MmapFile {
     }
 }
 
-/// A `File` wrapper that implements [`PakReader`] with independent cursors.
+/// A `File` that implements [`PakReader`]: clones share the file but keep an independent cursor.
+///
+/// Every read names its own position (`pread`, or `ReadFile` with an offset), so threads read at once without a lock.
+/// Where the system has no such reads, threads take turns at moving the file's own position.
+/// Unlike [`MmapFile`], what was read does not stay in the process's memory, however large the pak is.
 ///
 /// This is the default reader type for [`PakFile`], so `PakFile::from_file(File)` “just works”.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CloneableFile {
-    mmap: Arc<Mmap>,
+    file: Arc<system::SharedFile>,
+    len: u64,
     pos: u64,
 }
 
 impl CloneableFile {
     /// Wrap a `std::fs::File`.
     pub fn new(file: File) -> std::io::Result<Self> {
-        // SAFETY: The mapping is treated as immutable. If the underlying file is concurrently modified,
-        // the OS may expose inconsistent data; callers must ensure the pak file is not mutated while mapped.
-        let mmap = unsafe { Mmap::map(&file)? };
+        let len = file.metadata()?.len();
         Ok(Self {
-            mmap: Arc::new(mmap),
+            file: Arc::new(system::SharedFile::new(file)),
+            len,
             pos: 0,
         })
     }
 }
 
-impl Read for CloneableFile {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let len = self.mmap.len() as u64;
-        if self.pos >= len || buf.is_empty() {
-            return Ok(0);
+#[cfg(not(any(unix, windows)))]
+use locked as system;
+
+#[cfg(unix)]
+mod system {
+    use std::fs::File;
+    use std::os::unix::fs::FileExt;
+
+    #[derive(Debug)]
+    pub struct SharedFile(File);
+
+    impl SharedFile {
+        pub fn new(file: File) -> Self {
+            Self(file)
         }
 
-        let start = self.pos as usize;
-        let available = self.mmap.len().saturating_sub(start);
-        let want = buf.len().min(available);
-        buf[..want].copy_from_slice(&self.mmap[start..start + want]);
-        self.pos = self.pos.saturating_add(want as u64);
-        Ok(want)
+        pub fn read_at(&self, buf: &mut [u8], pos: u64) -> std::io::Result<usize> {
+            self.0.read_at(buf, pos)
+        }
+    }
+}
+
+#[cfg(windows)]
+mod system {
+    use std::fs::File;
+    use std::os::windows::fs::FileExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Windows lets one read at a time through a handle, whatever its position: threads get handles of their own,
+    /// opened when they first read. Where none can be opened, as on some network drives, they share the first.
+    #[derive(Debug)]
+    pub struct SharedFile {
+        file: File,
+        by_thread: [OnceLock<Option<File>>; 16],
+    }
+
+    impl SharedFile {
+        pub fn new(file: File) -> Self {
+            Self {
+                file,
+                by_thread: Default::default(),
+            }
+        }
+
+        pub fn read_at(&self, buf: &mut [u8], pos: u64) -> std::io::Result<usize> {
+            static THREADS: AtomicUsize = AtomicUsize::new(0);
+            thread_local!(static THREAD: usize = THREADS.fetch_add(1, Ordering::Relaxed));
+
+            let own = &self.by_thread[THREAD.with(|thread| thread % self.by_thread.len())];
+            let own = own.get_or_init(|| reopen(&self.file).ok());
+            own.as_ref().unwrap_or(&self.file).seek_read(buf, pos)
+        }
+    }
+
+    /// Another handle to read `file`, even when its path leads elsewhere by now.
+    fn reopen(file: &File) -> std::io::Result<File> {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn ReOpenFile(file: RawHandle, access: u32, share: u32, flags: u32) -> RawHandle;
+        }
+        const GENERIC_READ: u32 = 0x8000_0000;
+        const SHARE_ALL: u32 = 1 | 2 | 4;
+        const INVALID: RawHandle = -1isize as RawHandle;
+
+        // SAFETY: the handle is open while `file` is borrowed, and the new one belongs to the returned `File` only.
+        unsafe {
+            let handle = ReOpenFile(file.as_raw_handle(), GENERIC_READ, SHARE_ALL, 0);
+            if handle == INVALID {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(File::from_raw_handle(handle))
+        }
+    }
+}
+
+/// For systems without reads at a position.
+#[cfg(any(test, not(any(unix, windows))))]
+mod locked {
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
+
+    #[derive(Debug)]
+    pub struct SharedFile(parking_lot::Mutex<File>);
+
+    impl SharedFile {
+        pub fn new(file: File) -> Self {
+            Self(parking_lot::Mutex::new(file))
+        }
+
+        pub fn read_at(&self, buf: &mut [u8], pos: u64) -> std::io::Result<usize> {
+            let mut file = self.0.lock();
+            file.seek(SeekFrom::Start(pos))?;
+            file.read(buf)
+        }
+    }
+}
+
+impl Read for CloneableFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.file.read_at(buf, self.pos)?;
+        self.pos += count as u64;
+        Ok(count)
     }
 }
 
 impl Seek for CloneableFile {
     fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-        let len = self.mmap.len() as i128;
-        let new_pos: i128 = match pos {
-            SeekFrom::Start(n) => n as i128,
-            SeekFrom::Current(delta) => self.pos as i128 + delta as i128,
-            SeekFrom::End(delta) => len + delta as i128,
+        let new_pos = match pos {
+            SeekFrom::Start(n) => Some(n),
+            SeekFrom::Current(delta) => self.pos.checked_add_signed(delta),
+            SeekFrom::End(delta) => self.len.checked_add_signed(delta),
         };
-
-        if new_pos < 0 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "invalid seek to a negative position",
-            ));
-        }
-
-        self.pos = new_pos as u64;
+        self.pos = new_pos.ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid seek to a position out of range")
+        })?;
         Ok(self.pos)
-    }
-}
-
-impl PakReader for CloneableFile {
-    fn try_clone(&self) -> std::io::Result<Self> {
-        Ok(Self {
-            mmap: Arc::clone(&self.mmap),
-            pos: self.pos,
-        })
     }
 }
 
@@ -297,7 +380,9 @@ where
                 let mut r = self.reader.try_clone()?;
                 r.seek(SeekFrom::Start(file_offset))?;
                 let take = r.take(entry.compressed_size());
-                Box::new(BufReader::new(take))
+                // Every refill can be a system call.
+                let capacity = entry.compressed_size().clamp(512, ENTRY_BUFFER_SIZE) as usize;
+                Box::new(BufReader::with_capacity(capacity, take))
             }
         };
 
@@ -445,7 +530,7 @@ where
                     )
                 })?;
 
-                let mut out = Vec::with_capacity(block_size);
+                let mut out = Vec::with_capacity(block_size.min(1 << 20));
                 decoder.take(block_size as u64 + 1).read_to_end(&mut out).map_err(|e| {
                     std::io::Error::new(
                         e.kind(),
@@ -512,6 +597,43 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threads_read_one_file_at_places_of_their_own() {
+        let path = temp_path("threads");
+        let bytes: Vec<u8> = (0..1u32 << 18).flat_map(u32::to_le_bytes).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let read_everywhere = |read_at: &(dyn Fn(&mut [u8], u64) -> std::io::Result<usize> + Sync)| {
+            std::thread::scope(|scope| {
+                for thread in 0..20 {
+                    let bytes = &bytes;
+                    scope.spawn(move || {
+                        for step in 0..200 {
+                            let start = (thread * 7919 + step * 104_729) % (bytes.len() - 5000);
+                            let mut read = vec![0; 5000];
+                            assert_eq!(read_at(&mut read, start as u64).unwrap(), read.len());
+                            assert!(read == bytes[start..start + 5000], "at {start}");
+                        }
+                    });
+                }
+            });
+        };
+        let file = CloneableFile::new(File::open(&path).unwrap()).unwrap();
+        read_everywhere(&|buf, pos| {
+            let mut file = file.clone();
+            file.seek(SeekFrom::Start(pos))?;
+            file.read(buf)
+        });
+        let locked = locked::SharedFile::new(File::open(&path).unwrap());
+        read_everywhere(&|buf, pos| locked.read_at(buf, pos));
+        let mut file = file;
+        assert_eq!(file.seek(SeekFrom::End(-4)).unwrap(), bytes.len() as u64 - 4);
+        assert_eq!(file.read(&mut [0; 16]).unwrap(), 4);
+        assert_eq!(file.read(&mut [0; 16]).unwrap(), 0);
+        assert!(file.seek(SeekFrom::Current(-i64::MAX)).is_err());
+        drop(file);
+        let _ = std::fs::remove_file(path);
+    }
     use std::io::{SeekFrom, Write as _};
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
