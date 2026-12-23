@@ -649,8 +649,9 @@ mod tests {
 
     #[test]
     fn parse_input_list_supports_utf8_bom_relative_paths_and_comments() {
+        let absolute = if cfg!(windows) { "C:\\games\\c.pak" } else { "/games/c.pak" };
         let paths = parse_input_list(
-            "\u{feff}a.pak\n\n# comment\nsub/b.pak\nC:\\games\\c.pak\n",
+            &format!("\u{feff}a.pak\n\n# comment\nsub/b.pak\n{absolute}\n"),
             Path::new("C:/lists"),
         );
         assert_eq!(
@@ -658,7 +659,7 @@ mod tests {
             vec![
                 PathBuf::from("C:/lists").join("a.pak"),
                 PathBuf::from("C:/lists").join("sub/b.pak"),
-                PathBuf::from("C:\\games\\c.pak"),
+                PathBuf::from(absolute),
             ]
         );
     }
