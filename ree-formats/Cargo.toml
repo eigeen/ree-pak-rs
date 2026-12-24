@@ -1,0 +1,11 @@
+[package]
+name = "ree-formats"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Readers of RE Engine files, from bytes: meshes, materials, motions, messages, objects, and the files any other names."
+
+[dependencies]
+byteorder = "1.5"
+ree-rsz = { path = "../ree-rsz" }
+thiserror = "2"

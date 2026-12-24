@@ -1,0 +1,42 @@
+[package]
+name = "ree-pak-browser"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Read-only virtual file system over RE Engine pak sets: discovery, patch overlay, directory listing."
+
+[features]
+# Writing textures, with a compressor in C++.
+encode = ["dep:image_dds"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+ree-pak-core = { path = "../ree-pak-core" }
+ree-export = { path = "../ree-export" }
+ree-formats = { path = "../ree-formats" }
+ree-rsz = { path = "../ree-rsz" }
+re-sound = { git = "https://github.com/eigeen/re-sound", rev = "8db762d" }
+zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
+re-tex = { git = "https://github.com/eigeen/re-tex", rev = "3c5e694" }
+ddsfile = "0.5.2"
+num-traits = "0.2"
+image = { version = "0.25", default-features = false, features = ["png"] }
+image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "encode", "image"], optional = true }
+rayon = "1.11"
+rustc-hash = "2.1"
+regex = "1"
+regex-syntax = "0.8"
+memchr = "2"
+thiserror = "2.0"
+tempfile = "3.27"
+walkdir = "2.5"
+same-file = "1"
+reqwest = { version = "0.12", default-features = false, features = ["gzip", "rustls-tls-native-roots", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+flate2 = "1"

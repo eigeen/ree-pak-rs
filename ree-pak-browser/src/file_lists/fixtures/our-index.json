@@ -1,0 +1,120 @@
+{
+  "$schema": "https://raw.githubusercontent.com/kagenocookie/REE-Lib-Resources/refs/heads/master/resource-info.schema.json",
+  "file_extensions": {
+    "Uri": "https://raw.githubusercontent.com/kagenocookie/REE-Lib-Resources/refs/heads/master/global/file_extensions.json",
+    "LastUpdatedAtUtc": "2026-09-04T14:30:00Z"
+  },
+  "resources": {
+    "dd2": {
+      "LastUpdatedAtUtc": "2026-11-15T19:30:00Z",
+      "Executables": [
+        "DD2.exe"
+      ]
+    },
+    "dmc5": {
+      "LastUpdatedAtUtc": "2026-07-12T16:00:00Z",
+      "Executables": [
+        "DevilMayCry5.exe"
+      ]
+    },
+    "mhrise": {
+      "LastUpdatedAtUtc": "2026-06-26T01:00:00Z",
+      "Executables": [
+        "MonsterHunterRise.exe"
+      ]
+    },
+    "mhwilds": {
+      "LastUpdatedAtUtc": "2026-02-18T12:00:00+08:00",
+      "Executables": [
+        "MonsterHunterWilds.exe"
+      ],
+      "FileList": "https://raw.githubusercontent.com/eigeen/ree-pak-gui-update/refs/heads/main/lists/mhwilds/MHWs_STM_Release.list"
+    },
+    "re2": {
+      "LastUpdatedAtUtc": "2026-07-12T16:00:00Z",
+      "Executables": [
+        "re2.exe"
+      ]
+    },
+    "re2rt": {
+      "LastUpdatedAtUtc": "2025-09-08T00:00:00Z",
+      "Executables": [
+        "re2.exe"
+      ]
+    },
+    "re3": {
+      "LastUpdatedAtUtc": "2025-10-25T00:00:00Z",
+      "Executables": [
+        "re3.exe"
+      ]
+    },
+    "re3rt": {
+      "LastUpdatedAtUtc": "2025-10-25T00:00:00Z",
+      "Executables": [
+        "re3.exe"
+      ]
+    },
+    "re4": {
+      "LastUpdatedAtUtc": "2026-06-27T01:00:00Z",
+      "Executables": [
+        "re4.exe"
+      ]
+    },
+    "re7": {
+      "LastUpdatedAtUtc": "2026-06-26T01:00:00Z",
+      "Executables": [
+        "re7.exe"
+      ]
+    },
+    "re7rt": {
+      "LastUpdatedAtUtc": "2026-06-26T01:00:00Z",
+      "Executables": [
+        "re7.exe"
+      ]
+    },
+    "re8": {
+      "LastUpdatedAtUtc": "2026-06-25T13:00:00Z",
+      "Executables": [
+        "re8.exe"
+      ]
+    },
+    "re9": {
+      "LastUpdatedAtUtc": "2026-02-18T16:00:00+08:00",
+      "Executables": [
+        "re9.exe"
+      ],
+      "FileList": "https://raw.githubusercontent.com/eigeen/ree-pak-gui-update/refs/heads/main/lists/re9/RE9_STM_Release.list"
+    },
+    "sf6": {
+      "LastUpdatedAtUtc": "2026-08-03T08:00:00Z",
+      "Executables": [
+        "StreetFighter6.exe"
+      ]
+    },
+    "oni2": {
+      "LastUpdatedAtUtc": "2026-06-30T14:00:00Z",
+      "Executables": [
+        "Onimusha2.exe"
+      ]
+    },
+    "pragmata": {
+      "LastUpdatedAtUtc": "2026-09-28T03:00:00Z",
+      "Executables": [
+        "PRAGMATA.exe"
+      ]
+    },
+    "mhsto3": {
+      "LastUpdatedAtUtc": "2026-04-03T15:30:00+08:00",
+      "Executables": [
+        "MONSTER_HUNTER_STORIES_3_TWISTED_REFLECTION.exe"
+      ],
+      "FileList": "https://raw.githubusercontent.com/eigeen/ree-pak-gui-update/refs/heads/main/lists/mhsto3/MHS3_STM_Release.list"
+    },
+    "oniws": {
+      "LastUpdatedAtUtc": "2026-09-15T05:55:00Z",
+      "Executables": [
+        "OnimushaWotS.exe"
+      ]
+    }
+  }
+}

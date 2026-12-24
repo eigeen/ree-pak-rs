@@ -1,7 +1,8 @@
-use std::env;
+use std::{env, process::ExitCode};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+mod browse;
 mod pack;
 mod unpack;
 
@@ -20,6 +21,9 @@ enum Command {
     DumpInfo(DumpInfoCommand),
     /// Pack files into a PAK file
     Pack(PackCommand),
+    /// Browse, search, read and convert the files of an installed game
+    #[command(flatten)]
+    Browse(browse::BrowseCommand),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -106,9 +110,26 @@ struct PackCommand {
     r#override: bool,
 }
 
-fn main() -> color_eyre::Result<()> {
-    color_eyre::install()?;
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {}", describe(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
 
+/// The error with its causes, but those an error already tells itself.
+fn describe(error: &color_eyre::Report) -> String {
+    error.chain().map(ToString::to_string).fold(String::new(), |text, cause| match text {
+        text if text.is_empty() => cause,
+        text if text.contains(&cause) => text,
+        text => format!("{text}: {cause}"),
+    })
+}
+
+fn run() -> color_eyre::Result<()> {
     // direct argumet mode for drap-and-drop
     let args = env::args().skip(1).collect::<Vec<String>>();
     if args.len() == 1 {
@@ -131,5 +152,6 @@ fn main() -> color_eyre::Result<()> {
         Command::Unpack(cmd) => unpack::unpack_parallel(cmd),
         Command::DumpInfo(cmd) => unpack::dump_info(cmd),
         Command::Pack(cmd) => pack::package(cmd),
+        Command::Browse(cmd) => browse::run(cmd),
     }
 }

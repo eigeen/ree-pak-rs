@@ -1,0 +1,13 @@
+[package]
+name = "ree-rsz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+readme = "README.md"
+description = "Reads the objects of RE Engine scenes, prefabs and user data (RSZ)."
+
+[dependencies]
+half = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

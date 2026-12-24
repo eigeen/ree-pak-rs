@@ -1,0 +1,10 @@
+[package]
+name = "ree-export"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Writes RE Engine models as glTF and FBX."
+
+[dependencies]
+ree-formats = { path = "../ree-formats" }
+serde_json = "1"

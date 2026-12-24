@@ -1,6 +1,6 @@
 # RE Engine Package Tools
 
-A high-performance Rust implementation for quickly unpacking RE Engine game packages.
+Rust libraries and a command line for the packages of RE Engine games: unpack, pack, browse, search and convert.
 
 Structural analysis and algorithms are derived from project [Ekey/REE.PAK.Tool](https://github.com/Ekey/REE.PAK.Tool). Thanks for your work!
 
@@ -9,48 +9,56 @@ The unpack tool needs file list to work (`.list` files), you can get full list f
 > [!NOTE]
 > Some data sources used by this tool do not originate from this repository.
 
-## Alert
+## Crates
 
-此仓库未来将会作为库使用，应用将会在对应的子仓库发布。
-在这里下载v0.3.0以后的版本：https://github.com/eigeen/ree-pak-gui/releases
+| Crate | |
+| --- | --- |
+| `ree-pak-core` | Reads and writes `PAK` files |
+| `ree-pak-browser` | A game's paks merged as the game sees them: browsing, search, conversion |
+| `ree-formats`, `ree-rsz` | Readers of meshes, materials, motions, messages and objects |
+| `ree-export` | Writes models as glTF and FBX |
+| `ree-pak-cli` | Command line |
 
-This repository will be used as a library in the future, and applications will be released in the corresponding sub-repositories.
-Download v0.3.0 later version here: https://github.com/eigeen/ree-pak-gui/releases
+The app with a window is [eigeen/ree-pak-gui](https://github.com/eigeen/ree-pak-gui).
 
-## Download
-
-https://github.com/eigeen/ree-pak-gui/releases
-
-Documentation: https://github.com/eigeen/ree-pak-gui
-
-## GUI Version
-
-The GUI version provides a visual tree view that allows you to extract the specified files.
-
-Note that the GUI version can only **unpack** files, the packaging function is on the roadmap.
-
-Source: [eigeen/ree-pak-gui](https://github.com/eigeen/ree-pak-gui).
-
-## CLI Version
-
-Command line interface version.
-
-> [!WARNING]
-> It has been discontinued after v0.3.0 and is expected to be merged into the GUI version in v0.4.0.
+## Command line
 
 ```
 Usage: ree-pak-cli.exe <COMMAND>
 
 Commands:
-  unpack     Unpack a PAK file
-  dump-info  Dump PAK information
-  pack       Pack files into a PAK file
-  help       Print this message or the help of the given subcommand(s)
-
-Options:
-  -h, --help     Print help
-  -V, --version  Print version
+  prepare          Download or update the name list and the object types of a game
+  ls               List a folder of the game
+  find             Find files by path
+  search           Search the messages and the objects of all files
+  info             Show where a file comes from, its size and the paks it overrides
+  read             Print what a file holds as JSON
+  export           Write files or folders to disk, as they are or converted
+  preview          Write a texture as a PNG of a limited size
+  replace-texture  Make the files of a mod that shows another picture in place of a texture
+  unpack           Unpack a PAK file
+  dump-info        Dump PAK information
+  pack             Pack files into a PAK file
 ```
+
+### Browse a game
+
+These commands take the game folder with `--game`, or from the variable `REE_GAME_DIR`. Which game it is, is told by its executable; its name list and object types are downloaded when first needed and kept in `--cache` (`REE_PAK_CACHE`).
+
+```
+set REE_GAME_DIR=C:\Program Files (x86)\Steam\steamapps\common\Dragons Dogma 2
+
+ree-pak-cli find "ch00.*ALBD" --regex --kind tex
+ree-pak-cli search "dragon" --scope messages --language en
+ree-pak-cli read natives/STM/Message/Cutscene/cs1700.msg.24 --language en,ja
+ree-pak-cli export natives/STM/Character/_kit/_equipment/backpack -o out --format glb
+ree-pak-cli replace-texture natives/STM/Gui/ui09/ui0901/logo_IAM.tex.251211553 logo.png -o MyMod
+ree-pak-cli pack -i MyMod -o MyMod.pak
+```
+
+`export` writes files as they are, or as `png`, `dds`, `glb`, `fbx` or `json`. `replace-texture` keeps the size and format of the texture and writes its part under `streaming/` too.
+
+Name lists come from [ree-pak-gui-update](https://github.com/eigeen/ree-pak-gui-update) and [REE-Lib-Resources](https://github.com/kagenocookie/REE-Lib-Resources), object types from [REasy](https://github.com/seifhassine/REasy).
 
 ### Unpack
 
