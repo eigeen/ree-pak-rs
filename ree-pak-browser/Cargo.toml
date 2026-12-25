@@ -16,6 +16,7 @@ ree-export = { path = "../ree-export" }
 ree-formats = { path = "../ree-formats" }
 ree-rsz = { path = "../ree-rsz" }
 re-sound = { git = "https://github.com/eigeen/re-sound", rev = "8db762d" }
+zstd.workspace = true
 zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
 re-tex = { git = "https://github.com/eigeen/re-tex", rev = "3c5e694" }
 ddsfile = "0.5.2"

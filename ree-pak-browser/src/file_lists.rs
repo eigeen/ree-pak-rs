@@ -1,5 +1,6 @@
 //! Filename list catalog, cache, and install-directory detection, and the types of a game's objects.
 
+mod bundled;
 mod cache;
 mod catalog;
 #[cfg(test)]
@@ -97,6 +98,8 @@ impl ReadyList {
 pub struct FileLists {
     cache: Cache,
     indexes: [IndexSource; 2],
+    /// Where compressed copies of the files are.
+    bundled: Option<PathBuf>,
     /// The folder of the types and enums.
     data: Url,
     /// The types read last, by where they come from.
@@ -121,6 +124,7 @@ impl FileLists {
     fn with_sources(root: PathBuf, ours: Url, content_editor: Url) -> Result<Self, Error> {
         Ok(Self {
             cache: Cache::new(root)?,
+            bundled: std::env::var_os(bundled::VARIABLE).map(PathBuf::from),
             data: types::DATA.parse().expect("built-in URL"),
             types: Mutex::new(None),
             indexes: [
@@ -192,10 +196,7 @@ impl FileLists {
         if !check_update && let Some(file) = self.cache.cached("list", &url) {
             return Ok(Some(ReadyList::new(id, file)));
         }
-        let downloaded = self
-            .cache
-            .download("list", &url, cancel, progress, validate_list)
-            .await?;
+        let downloaded = self.download("list", &url, cancel, progress, validate_list).await?;
         match downloaded {
             Some(file) => Ok(Some(ReadyList::new(id, file))),
             None if check_update => Ok(None),
@@ -238,7 +239,6 @@ impl FileLists {
             }
             source.attempted.store(true, Ordering::Relaxed);
             let body = self
-                .cache
                 .download("index", &source.url, &cancel, &Progress::default(), |reader| {
                     catalog::parse(reader).map(|_| ())
                 })

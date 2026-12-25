@@ -90,7 +90,7 @@ impl FileLists {
 
     async fn fetch_data(&self, kind: &str, url: &Url, cancel: &CancellationToken, progress: &Progress) -> Result<bool, Error> {
         let _lock = self.cache.lock(url, cancel).await?;
-        Ok(self.cache.download(kind, url, cancel, progress, validate).await?.is_some())
+        Ok(self.download(kind, url, cancel, progress, validate).await?.is_some())
     }
 }
 

@@ -383,3 +383,41 @@ async fn types_replace_a_broken_download_and_count_as_cache() {
     assert_eq!(lists.clear_cache(&[], Some("oni2")), 0);
     assert!(lists.clear_cache(&[], None) > 0 && !lists.has_types("oni2"));
 }
+
+#[tokio::test]
+async fn a_bundled_copy_serves_at_first_and_whenever_the_origin_is_down() {
+    let down = |mut stream: TcpStream| write!(stream, "HTTP/1.1 503 Down\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+    let (url, server) = server(4, move |n, request, stream| match n {
+        // It is asked with the validator the copy came with.
+        0 => {
+            assert!(request.contains("if-none-match: \"1\""), "{request}");
+            fixed(stream, "\"2\"", b"natives/origin.tex\n");
+        }
+        _ => down(stream),
+    });
+    let (cache, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let bundle = |etag: u8, content: &str| {
+        fs::write(data.path().join("a.zst"), zstd::encode_all(content.as_bytes(), 3).unwrap()).unwrap();
+        let index = serde_json::json!({"files": {url.as_str(): {"file": "a.zst", "etag": format!("\"{etag}\""), "size": 1}}});
+        fs::write(data.path().join("index.json"), index.to_string()).unwrap();
+    };
+    let mut lists = FileLists::new(cache.path().to_owned()).unwrap();
+    lists.bundled = Some(data.path().to_owned());
+    let (cancel, progress) = (CancellationToken::new(), Progress::default());
+    let id = url.as_str();
+
+    bundle(1, "natives/bundled.tex\n");
+    let list = lists.fetch(id, false, &cancel, &progress).await.unwrap().unwrap();
+    assert_eq!(body(&list), "natives/bundled.tex\n");
+    let list = lists.fetch(id, true, &cancel, &progress).await.unwrap().unwrap();
+    assert_eq!(body(&list), "natives/origin.tex\n");
+
+    bundle(3, "natives/newer.tex\n");
+    let list = lists.fetch(id, true, &cancel, &progress).await.unwrap().unwrap();
+    assert_eq!(body(&list), "natives/newer.tex\n");
+    assert!(lists.fetch(id, true, &cancel, &progress).await.unwrap().is_none());
+
+    lists.bundled = None;
+    assert!(lists.fetch(id, true, &cancel, &progress).await.is_err());
+    server.join().unwrap();
+}

@@ -40,6 +40,10 @@ impl CachedFile {
         Ok(Self { etag, ..entry })
     }
 
+    pub(super) fn etag(&self) -> Option<&str> {
+        self.etag.as_deref()
+    }
+
     pub(super) fn read<R>(&self, read: impl FnOnce(&mut dyn BufRead) -> R) -> io::Result<R> {
         let (_lock, mut reader, _) = self.reader()?;
         Ok(read(&mut reader))
@@ -153,7 +157,6 @@ impl Cache {
         progress: &Progress,
         validate: fn(&mut dyn BufRead) -> Result<(), Error>,
     ) -> Result<Option<CachedFile>, Error> {
-        let target = self.path(kind, url);
         let mut etag = self.cached(kind, url).and_then(|file| file.etag);
         let mut response = loop {
             let mut request = self.client.get(url.clone());
@@ -202,10 +205,7 @@ impl Cache {
         }
         // Reqwest strips the wire length when decompressing; progress counts decoded bytes.
         progress.set_total(response.content_length());
-        let mut temp = NamedTempFile::new_in(&self.root)?;
-        serde_json::to_writer(temp.as_file_mut(), &received)?;
-        temp.write_all(b"\n")?;
-        let offset = temp.as_file_mut().stream_position()?;
+        let (mut temp, offset) = self.temp(received.as_deref())?;
         while let Some(chunk) = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(Error::Cancelled),
@@ -214,18 +214,53 @@ impl Cache {
             temp.write_all(&chunk)?;
             progress.advance(chunk.len() as u64);
         }
+        self.publish(kind, url, temp, offset, received, cancel, validate).await.map(Some)
+    }
+
+    /// Like [`Self::download`], from the copy of `url` compressed at `body`.
+    pub(super) async fn store(
+        &self,
+        kind: &str,
+        url: &Url,
+        etag: Option<String>,
+        body: &Path,
+        cancel: &CancellationToken,
+        validate: fn(&mut dyn BufRead) -> Result<(), Error>,
+    ) -> Result<CachedFile, Error> {
+        let (mut temp, offset) = self.temp(etag.as_deref())?;
+        zstd::stream::copy_decode(File::open(body)?, temp.as_file_mut())?;
+        self.publish(kind, url, temp, offset, etag, cancel, validate).await
+    }
+
+    /// A file for a new body, with where the body starts.
+    fn temp(&self, etag: Option<&str>) -> Result<(NamedTempFile, u64), Error> {
+        let mut temp = NamedTempFile::new_in(&self.root)?;
+        serde_json::to_writer(temp.as_file_mut(), &etag)?;
+        temp.write_all(b"\n")?;
+        let offset = temp.as_file_mut().stream_position()?;
+        Ok((temp, offset))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn publish(
+        &self,
+        kind: &str,
+        url: &Url,
+        mut temp: NamedTempFile,
+        offset: u64,
+        etag: Option<String>,
+        cancel: &CancellationToken,
+        validate: fn(&mut dyn BufRead) -> Result<(), Error>,
+    ) -> Result<CachedFile, Error> {
         temp.as_file_mut().seek(SeekFrom::Start(offset))?;
         validate(&mut BufReader::new(temp.as_file_mut()))?;
         // Windows cannot replace a destination open for reading. The shorter
         // lock keeps readers out of the rename, without blocking them during download.
         let read_lock = self.read_lock(url);
         let _publish = acquire(&read_lock, cancel).await?;
-        temp.persist(&target).map_err(|error| error.error)?;
-        Ok(Some(CachedFile {
-            path: target,
-            read_lock: Some(read_lock),
-            etag: received,
-        }))
+        let path = self.path(kind, url);
+        temp.persist(&path).map_err(|error| error.error)?;
+        Ok(CachedFile { path, read_lock: Some(read_lock), etag })
     }
 }
 
