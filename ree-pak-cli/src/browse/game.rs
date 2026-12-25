@@ -119,6 +119,8 @@ impl Game {
         let load = || {
             let Sources { lists, runtime, key } = &self.sources;
             let key = key.as_deref()?;
+            // It says where the types are.
+            runtime.block_on(lists.catalog(false));
             lists.types_url(key)?;
             if !lists.has_types(key) {
                 let fetched = runtime.block_on(lists.fetch_types(key, &CancellationToken::new(), &Progress::default()));

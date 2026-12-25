@@ -348,22 +348,27 @@ async fn clearing_the_cache_keeps_the_list_in_use_and_the_catalogs() {
 async fn types_replace_a_broken_download_and_count_as_cache() {
     let types = br#"{"1": {"name": "a.B", "crc": "2", "fields": []}}"#;
     let enums = br#"{"a.C": []}"#;
-    let (url, server) = server(5, move |n, request, stream| {
-        let file = if n == 2 || n == 4 { "/enums/o2_enums.json" } else { "/dumps/rszo2.json" };
+    let (url, server) = server(6, move |n, request, stream| {
+        if n == 0 {
+            return fixed(stream, "\"index\"", br#"{"resources": {"oni2": {"RszPatchFiles": ["https://a.b/rszo2.json"]}}}"#);
+        }
+        let file = if n == 3 || n == 5 { "/enums/o2_enums.json" } else { "/dumps/rszo2.json" };
         assert!(request.contains(file), "{n}: {request}");
         assert!(!request.contains("if-none-match"));
         match n {
-            0 => fixed(stream, "\"pointer\"", b"version https://git-lfs.github.com/spec/v1\n"),
-            1 => fixed(stream, "\"broken\"", b"{\"1\": 5}"),
+            1 => fixed(stream, "\"pointer\"", b"version https://git-lfs.github.com/spec/v1\n"),
+            2 => fixed(stream, "\"broken\"", b"{\"1\": 5}"),
             // Types without names serve as well.
-            2 => fixed(stream, "\"pointer\"", b"version"),
-            3 => fixed(stream, "\"types\"", types),
+            3 => fixed(stream, "\"pointer\"", b"version"),
+            4 => fixed(stream, "\"types\"", types),
             _ => fixed(stream, "\"enums\"", enums),
         }
     });
     let dir = tempfile::tempdir().unwrap();
-    let mut lists = FileLists::new(dir.path().to_owned()).unwrap();
+    let mut lists = FileLists::with_sources(dir.path().to_owned(), url.clone(), url.clone()).unwrap();
     lists.data = url;
+    assert!(lists.types_url("oni2").is_none());
+    lists.catalog(false).await;
     let (cancel, progress) = (CancellationToken::new(), Progress::default());
 
     assert!(matches!(lists.fetch_types("oni2", &cancel, &progress).await, Err(Error::NotTypes)));

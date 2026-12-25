@@ -65,6 +65,19 @@ struct Resource {
     list: Option<String>,
     #[serde(rename = "Executables", default)]
     executables: Vec<String>,
+    #[serde(rename = "RszPatchFiles", default)]
+    types: Vec<String>,
+}
+
+impl Index {
+    /// What REasy calls `game`, going by its dump `rsz<name>.json` among the files of the types.
+    pub(super) fn dump(&self, game: &str) -> Option<&str> {
+        self.resources.get(game)?.types.iter().find_map(|url| {
+            let name = url.rsplit('/').next()?.strip_prefix("rsz")?.strip_suffix(".json")?;
+            // `rsz_patch.json` corrects a dump.
+            (!name.is_empty() && !name.starts_with('_')).then_some(name)
+        })
+    }
 }
 
 pub(super) fn parse(reader: &mut dyn BufRead) -> Result<Index, Error> {
@@ -235,6 +248,18 @@ mod tests {
             wilds.choices.iter().map(|choice| choice.source).collect::<Vec<_>>(),
             [Source::Ours, Source::ContentEditor]
         );
+    }
+
+    #[test]
+    fn finds_the_dump_of_a_game_among_the_files_of_its_types() {
+        let index = parse(&mut &EDITOR[..]).unwrap();
+        assert_eq!(index.dump("dd2"), Some("dd2"));
+        assert_eq!(index.dump("dmc5"), Some("dmc5"));
+        assert_eq!(index.dump("unknown"), None);
+        let renamed = br#"{"resources": {"oni2": {"RszPatchFiles": ["https://a.b/rsz_patch.json", "https://a.b/rszo2.json"]},
+            "re2": {"RszPatchFiles": ["https://a.b/rsz_patch.json"]}, "re3": {}}}"#;
+        let index = parse(&mut &renamed[..]).unwrap();
+        assert_eq!(["oni2", "re2", "re3"].map(|game| index.dump(game)), [Some("o2"), None, None]);
     }
 
     #[test]

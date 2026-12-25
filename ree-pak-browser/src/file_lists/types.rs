@@ -12,27 +12,22 @@ pub(super) const DATA: &str = "https://raw.githubusercontent.com/seifhassine/REa
 const KIND: &str = "types";
 const ENUMS: &str = "enums";
 
-/// What REasy calls a game of the catalog, if it has its types.
-fn dump(game: &str) -> Option<&str> {
-    Some(match game {
-        "oni2" => "o2",
-        "oniws" => "oniwots",
-        "mhsto3" => "mhst3",
-        "dd2" | "dmc5" | "mhrise" | "mhwilds" | "pragmata" | "re2" | "re2rt" | "re3" | "re3rt" | "re4" | "re7" | "re7rt"
-        | "re8" | "re9" | "sf6" => game,
-        _ => return None,
-    })
-}
-
 impl FileLists {
-    /// Where the types of `game` come from, `None` for one nobody has them of.
+    /// What REasy calls `game`, by the catalog as last downloaded.
+    fn dump(&self, game: &str) -> Option<String> {
+        self.indexes
+            .iter()
+            .find_map(|source| self.cached_index(&source.url)?.dump(game).map(str::to_owned))
+    }
+
+    /// Where the types of `game` come from, `None` for one the catalog has none of or before it is downloaded.
     pub fn types_url(&self, game: &str) -> Option<Url> {
-        self.data.join(&format!("dumps/rsz{}.json", dump(game)?)).ok()
+        self.data.join(&format!("dumps/rsz{}.json", self.dump(game)?)).ok()
     }
 
     fn enums_url(&self, game: &str) -> Option<Url> {
         // This one goes by another name there.
-        let name = if game == "mhwilds" { "mhws" } else { dump(game)? };
+        let name = if game == "mhwilds" { "mhws".to_owned() } else { self.dump(game)? };
         self.data.join(&format!("enums/{name}_enums.json")).ok()
     }
 
