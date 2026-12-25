@@ -122,7 +122,7 @@ impl FileLists {
     }
 
     fn with_sources(root: PathBuf, ours: Url, content_editor: Url) -> Result<Self, Error> {
-        Ok(Self {
+        let lists = Self {
             cache: Cache::new(root)?,
             bundled: std::env::var_os(bundled::VARIABLE).map(PathBuf::from),
             data: types::DATA.parse().expect("built-in URL"),
@@ -139,7 +139,9 @@ impl FileLists {
                     attempted: AtomicBool::new(false),
                 },
             ],
-        })
+        };
+        lists.follow_bundle();
+        Ok(lists)
     }
 
     pub async fn catalog(&self, refresh: bool) -> Catalog {

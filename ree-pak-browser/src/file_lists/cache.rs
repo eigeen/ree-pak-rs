@@ -40,10 +40,6 @@ impl CachedFile {
         Ok(Self { etag, ..entry })
     }
 
-    pub(super) fn etag(&self) -> Option<&str> {
-        self.etag.as_deref()
-    }
-
     pub(super) fn read<R>(&self, read: impl FnOnce(&mut dyn BufRead) -> R) -> io::Result<R> {
         let (_lock, mut reader, _) = self.reader()?;
         Ok(read(&mut reader))
@@ -129,6 +125,18 @@ impl Cache {
     /// Forgets a body that turned out not to be what it should.
     pub(super) fn discard(&self, kind: &str, url: &Url) -> bool {
         self.remove(&self.path(kind, url))
+    }
+
+    /// Forgets whatever was downloaded from `url`.
+    pub(super) fn forget(&self, url: &Url) {
+        for kind in REMOVABLE.into_iter().chain(["index"]) {
+            self.discard(kind, url);
+        }
+    }
+
+    /// Keeps the index of the bundled copies as last seen.
+    pub(super) fn seen_bundle(&self) -> PathBuf {
+        self.root.join("bundled.json")
     }
 
     fn read_lock(&self, url: &Url) -> PathBuf {
