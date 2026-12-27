@@ -11,11 +11,12 @@ use clap::{Args, Subcommand, ValueEnum};
 use color_eyre::eyre::{self, OptionExt};
 use ree_pak_browser::{
     Details, ExportFormat, ExportLayout, ExportOptions, ExportProgress, NodeId, Query, QueryFilter, QuerySource, SearchSpec,
-    SortKey,
+    SortKey, Texture,
     contents::Contents,
     objects::{doubts, write_json},
     search::{Ended, Scope, TextSearch, Words},
 };
+use image::RgbaImage;
 use serde_json::{Value, json};
 
 use game::{Game, GameArgs};
@@ -183,7 +184,8 @@ pub struct PreviewCommand {
 pub struct ReplaceTextureCommand {
     /// The texture in the game
     path: String,
-    /// Picture to show: PNG, JPEG, WebP, TGA or BMP. It is fitted to the size of the texture
+    /// Picture to show: PNG, JPEG, WebP, TGA or BMP. It is fitted to the size of the texture, and the
+    /// texture keeps its own alpha when the picture has none
     picture: PathBuf,
     /// Folder of the mod; files go below it as natives/STM/...
     #[arg(short, long)]
@@ -444,7 +446,8 @@ fn preview(command: &PreviewCommand) -> eyre::Result<()> {
 fn replace_texture(command: &ReplaceTextureCommand) -> eyre::Result<()> {
     let game = command.game.open()?;
     let node = game.file(&command.path)?;
-    let picture = image::open(&command.picture)?.into_rgba8();
+    let picture = image::open(&command.picture)?;
+    let picture = if picture.color().has_alpha() { picture.into_rgba8() } else { with_alpha(&picture.into_rgba8(), game.archive.texture(node, u32::MAX)?)? };
     let mut files = Vec::new();
     for texture in game.archive.replace_texture(node, &picture)? {
         let path = command.output.join(&texture.path);
@@ -453,6 +456,16 @@ fn replace_texture(command: &ReplaceTextureCommand) -> eyre::Result<()> {
         files.push(json!({"path": path, "width": texture.width, "height": texture.height, "size": texture.bytes.len()}));
     }
     print_json(&json!({"files": files}))
+}
+
+/// `picture` in the size of `texture` and with its alpha, where games keep more than transparency.
+fn with_alpha(picture: &RgbaImage, texture: Texture) -> eyre::Result<RgbaImage> {
+    let (width, height) = (texture.pixel_width, texture.pixel_height);
+    let mut fitted = image::imageops::resize(picture, width, height, image::imageops::FilterType::Triangle);
+    for (pixel, own) in fitted.pixels_mut().zip(texture.rgba.chunks_exact(4)) {
+        pixel.0[3] = own[3];
+    }
+    Ok(fitted)
 }
 
 fn create_parent(path: &Path) -> eyre::Result<()> {
