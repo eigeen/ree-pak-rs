@@ -111,7 +111,11 @@ impl MeshHeader {
             let _wilds_unkn3 = reader.read_i32()?;
             let _wilds_unkn4 = reader.read_i32()?;
             let _wilds_unkn5 = reader.read_i16()?;
-            let vertices_offset = reader.read_u64()?;
+            // Wilds Ascendance fills 8 more bytes ahead of the offsets.
+            let vertices_offset = match reader.read_u64()? {
+                u64::MAX => reader.read_u64()?,
+                offset => offset,
+            };
             let lods_offset = reader.read_u64()?;
             let shadow_lods_offset = reader.read_u64()?;
             let occluder_mesh_offset = reader.read_u64()?;
