@@ -713,19 +713,17 @@ fn write_checked(
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::io::Write;
 
     use ree_pak_core::filename::FileNameTable;
-    use ree_pak_core::write::{FileOptions, PakWriter};
+    use ree_pak_core::{pak::CompressionType, write::PakWriter};
 
     use super::*;
 
     fn open_pak(dir: &Path, files: &[(&str, &[u8])]) -> Archive {
         let pak = dir.join("re_chunk_000.pak");
-        let mut writer = PakWriter::new(File::create(&pak).unwrap(), files.len() as u64);
+        let mut writer = PakWriter::new(File::create(&pak).unwrap(), files.len() as u32).unwrap();
         for &(name, bytes) in files {
-            writer.start_file(name, FileOptions::default()).unwrap();
-            writer.write_all(bytes).unwrap();
+            writer.add(name, CompressionType::None, &bytes[..]).unwrap();
         }
         writer.finish().unwrap();
         let names = FileNameTable::from_list(files.iter().map(|(name, _)| name)).unwrap();
@@ -818,9 +816,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pak = dir.path().join("short.pak");
         let name = "file.bin";
-        let mut writer = PakWriter::new(File::create(&pak).unwrap(), 1);
-        writer.start_file(name, FileOptions::default()).unwrap();
-        writer.write_all(b"no").unwrap();
+        let mut writer = PakWriter::new(File::create(&pak).unwrap(), 1).unwrap();
+        writer.add(name, CompressionType::None, &b"no"[..]).unwrap();
         writer.finish().unwrap();
         // The V2 header is 16 bytes and the first entry's uncompressed length starts at byte 24.
         let mut data = fs::read(&pak).unwrap();

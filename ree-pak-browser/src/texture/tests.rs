@@ -1,8 +1,7 @@
 use std::fs::File;
-use std::io::Write;
 
 use ree_pak_core::filename::FileNameTable;
-use ree_pak_core::write::{FileOptions, PakWriter};
+use ree_pak_core::{pak::CompressionType, write::PakWriter};
 
 use super::*;
 
@@ -31,10 +30,9 @@ fn tex(width: u16, height: u16, fill: u8, streamed: bool) -> Vec<u8> {
 
 fn open(dir: &std::path::Path, files: &[(&str, Vec<u8>)]) -> Archive {
     let pak = dir.join("re_chunk_000.pak");
-    let mut writer = PakWriter::new(File::create(&pak).unwrap(), files.len() as u64);
+    let mut writer = PakWriter::new(File::create(&pak).unwrap(), files.len() as u32).unwrap();
     for (name, bytes) in files {
-        writer.start_file(*name, FileOptions::default()).unwrap();
-        writer.write_all(bytes).unwrap();
+        writer.add(*name, CompressionType::None, &bytes[..]).unwrap();
     }
     writer.finish().unwrap();
     let names = FileNameTable::from_list(files.iter().map(|(name, _)| name)).unwrap();

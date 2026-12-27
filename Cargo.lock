@@ -2132,6 +2132,7 @@ dependencies = [
  "tokio-util",
  "walkdir",
  "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -2141,7 +2142,6 @@ dependencies = [
  "clap",
  "color-eyre",
  "image",
- "indexmap",
  "indicatif",
  "memmap2",
  "parking_lot",
@@ -2152,6 +2152,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "walkdir",
 ]
@@ -2165,7 +2166,6 @@ dependencies = [
  "criterion",
  "derive_more",
  "flate2",
- "indexmap",
  "memmap2",
  "murmur3",
  "nohash",

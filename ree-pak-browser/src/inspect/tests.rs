@@ -1,8 +1,7 @@
 use std::fs::{self, File};
-use std::io::Write;
 
 use ree_pak_core::utf16_hash::Utf16HashExt;
-use ree_pak_core::write::{FileOptions, PakWriter};
+use ree_pak_core::write::PakWriter;
 
 use super::*;
 use crate::archive::tests::write_pak;
@@ -84,23 +83,11 @@ fn previews_text_and_binary_and_limits_decompressed_output() {
         ("binary.tex.1", binary.as_slice()),
         ("wide.txt", utf16.as_slice()),
     ];
-    let mut writer = PakWriter::new(File::create(&pak).unwrap(), 3);
+    let mut writer = PakWriter::new(File::create(&pak).unwrap(), 3).unwrap();
     for (name, data) in samples {
-        // PakWriter records the compression flag but expects the caller to encode the payload.
-        let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-        encoder.write_all(data).unwrap();
-        writer
-            .start_file(name, FileOptions::default().with_compression_type(CompressionType::Deflate))
-            .unwrap();
-        writer.write_all(&encoder.finish().unwrap()).unwrap();
+        writer.add(name, CompressionType::Deflate, data).unwrap();
     }
     writer.finish().unwrap();
-    let mut encoded = fs::read(&pak).unwrap();
-    for (i, (_, data)) in samples.iter().enumerate() {
-        let length = 16 + i * 48 + 24;
-        encoded[length..length + 8].copy_from_slice(&(data.len() as u64).to_le_bytes());
-    }
-    fs::write(&pak, encoded).unwrap();
     let names = b"text.txt\nbinary.tex.1\nwide.txt\n";
     let archive = Archive::open_with_list(&[pak], Some(&mut names.as_slice())).unwrap();
     let peek = |name, limit| archive.preview(archive.resolve(name).unwrap(), limit).unwrap();

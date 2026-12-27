@@ -136,7 +136,9 @@ Then the packer will locate the `natives/` and trim any path before it, resultin
 
 `natives/STM/streaming/Art/Model/Character/ch03/002/001/2/textures/ch03_002_0012_ALBD.tex.241106027`
 
-If `natives/` not found, tool will issue a warning.
+Files outside `natives/`, such as `modinfo.ini`, are left out, and so are other folders than `_Unknown/`, where `unpack` puts the files it has no path for. Without a `natives/` folder nothing is packed.
+
+The output is written under another name first, so a failed run does not leave a broken `PAK` or touch the former one.
 
 #### Tips
 

@@ -5,12 +5,13 @@ use crate::{
 };
 use ree_pak_core::{
     PakFile,
+    pak::CompressionType,
     utf16_hash::Utf16HashExt,
-    write::{FileOptions, PakWriter},
+    write::PakWriter,
 };
 use std::{
     fs::File,
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufWriter, Read},
     path::{Path, PathBuf},
     sync::Arc,
     time::SystemTime,
@@ -263,39 +264,31 @@ impl Pack {
             }
             let result = (|| {
                 let mut temp = tempfile::NamedTempFile::new_in(&outputs.dest)?;
-                {
-                    let mut out = BufWriter::new(temp.as_file_mut());
-                    let mut writer = PakWriter::try_new(&mut out, group.len() as u64).map_err(io::Error::other)?;
-                    // Drop panics on unfinished entries. Finalize even on read failure or cancellation.
-                    let result = group.iter().try_for_each(|&id| -> io::Result<()> {
-                        check(p)?;
-                        let item = &self.plan.items[id];
-                        let mut input: Box<dyn Read + '_> = match &item.file {
-                            Some(path) => Box::new(File::open(path)?),
-                            None => {
-                                let pak = self.plan.sources[item.source].pak.as_ref().unwrap();
-                                Box::new(
-                                    pak.open_entry(&pak.metadata().entries()[item.entry])
-                                        .map_err(io::Error::other)?,
-                                )
-                            }
-                        };
-                        writer
-                            .start_file_hash(item.hash, FileOptions::default())
-                            .map_err(io::Error::other)?;
-                        copy_range(&mut input, &mut writer, item.size, &mut buf, p, true)?;
-                        if input.read(&mut [0])? != 0 {
-                            return Err(io::Error::other("Input grew during packing"));
+                let mut writer = PakWriter::new(BufWriter::new(temp.as_file_mut()), group.len() as u32)
+                    .map_err(io::Error::other)?;
+                for &id in group {
+                    check(p)?;
+                    let item = &self.plan.items[id];
+                    let mut input: Box<dyn Read + '_> = match &item.file {
+                        Some(path) => Box::new(File::open(path)?),
+                        None => {
+                            let pak = self.plan.sources[item.source].pak.as_ref().unwrap();
+                            Box::new(
+                                pak.open_entry(&pak.metadata().entries()[item.entry])
+                                    .map_err(io::Error::other)?,
+                            )
                         }
-                        Ok(())
-                    });
-                    let finished = writer.finish();
-                    result?;
-                    if finished.map_err(io::Error::other)? != group.len() as u64 {
-                        return Err(io::Error::other("Incorrect pak entry count"));
+                    };
+                    let mut entry = writer
+                        .start(item.hash, CompressionType::None)
+                        .map_err(io::Error::other)?;
+                    copy_range(&mut input, &mut entry, item.size, &mut buf, p, true)?;
+                    if input.read(&mut [0])? != 0 {
+                        return Err(io::Error::other("Input grew during packing"));
                     }
-                    out.flush()?;
+                    entry.finish();
                 }
+                writer.finish().map_err(io::Error::other)?;
                 target.publish(temp, p)
             })();
             target.record(result, p, report);

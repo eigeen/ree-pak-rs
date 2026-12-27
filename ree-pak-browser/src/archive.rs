@@ -378,17 +378,15 @@ fn open_pak(path: &Path) -> Result<LoadedPak, ArchiveError> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::io::Write;
 
-    use ree_pak_core::write::{FileOptions, PakWriter};
+    use ree_pak_core::{pak::CompressionType, write::PakWriter};
 
     use super::*;
 
     pub(crate) fn write_pak(path: &Path, files: &[(&str, &[u8])]) {
-        let mut writer = PakWriter::new(File::create(path).unwrap(), files.len() as u64);
+        let mut writer = PakWriter::new(File::create(path).unwrap(), files.len() as u32).unwrap();
         for (name, bytes) in files {
-            writer.start_file(*name, FileOptions::default()).unwrap();
-            writer.write_all(bytes).unwrap();
+            writer.add(*name, CompressionType::None, &bytes[..]).unwrap();
         }
         writer.finish().unwrap();
     }
