@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "ree-pak-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "color-eyre",
@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "ree-pak-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bitflags",
  "byteorder",
