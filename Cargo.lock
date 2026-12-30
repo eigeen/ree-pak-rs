@@ -2107,6 +2107,7 @@ dependencies = [
  "chrono",
  "ddsfile",
  "flate2",
+ "gdeflate",
  "image",
  "image_dds",
  "memchr",

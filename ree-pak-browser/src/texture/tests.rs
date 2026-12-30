@@ -119,3 +119,97 @@ fn dds_keeps_native_mips_and_unrelated_files() {
     assert_eq!(dds.header10.unwrap().dxgi_format as u32, 28);
     assert_eq!(dds.data, [vec![0x22; 128], vec![0x11; 32]].concat());
 }
+
+#[cfg(feature = "encode")]
+#[test]
+fn replacement_keeps_each_parts_storage_and_row_padding() {
+    use re_tex::tex::Layout;
+
+    // Both files have the same version. The base is raw, the full copy has a compressed
+    // 64x64 mip and a 32x32 mip stored verbatim with a padded 256-byte row pitch.
+    let mut base = tex(32, 32, 0, true);
+    base[4..8].copy_from_slice(&241106027u32.to_le_bytes());
+    base[28..32].copy_from_slice(&0x2001u32.to_le_bytes());
+    let mut full = tex(64, 64, 0, false);
+    full.truncate(40);
+    full[4..8].copy_from_slice(&241106027u32.to_le_bytes());
+    full[15] = 32;
+    for (offset, size) in [(72u64, 16384u32), (16456, 8192)] {
+        full.extend(offset.to_le_bytes());
+        full.extend(256u32.to_le_bytes());
+        full.extend(size.to_le_bytes());
+    }
+    for value in [152u32, 0, 8192, 152] {
+        full.extend(value.to_le_bytes());
+    }
+    // GDeflateWrapper output for 16384 zero bytes.
+    full.extend([4, 251, 1, 0, 1, 0, 1, 0, 140, 0, 0, 0, 99, 0, 0, 0, 163, 252, 63, 0]);
+    full.resize(88 + 152, 0);
+    full.resize(full.len() + 8192, 0x33);
+    let dir = tempfile::tempdir().unwrap();
+    let path = "natives/STM/ui/logo.tex.241106027";
+    let archive = open(
+        dir.path(),
+        &[(path, base), ("natives/STM/streaming/ui/logo.tex.241106027", full)],
+    );
+    let color = image::Rgba([255, 0, 0, 255]);
+    let picture = image::RgbaImage::from_pixel(64, 64, color);
+    let replaced = archive
+        .replace_texture(archive.resolve(path).unwrap(), &picture)
+        .unwrap();
+    assert_eq!(replaced.len(), 2);
+    let base = Tex::from_bytes(replaced[0].bytes.clone()).unwrap();
+    let full = Tex::from_bytes(replaced[1].bytes.clone()).unwrap();
+    assert_eq!(base.layout, Layout::Plain);
+    assert!(base.header.has_streaming());
+    let Layout::GDeflate(entries) = &full.layout else {
+        panic!("lost storage index")
+    };
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[1].compressed_offset, entries[0].compressed_size);
+    assert_eq!(&full.as_bytes()[88..90], &[4, 251]);
+    assert_eq!(full.stored_mip(0, 1).unwrap()[128..256], [0x33; 128]);
+    for part in [&base, &full] {
+        for level in 0..part.mip_count() {
+            assert!(part.to_rgba_image(level).unwrap().pixels().all(|p| *p == color));
+        }
+    }
+}
+
+#[cfg(feature = "encode")]
+#[test]
+fn replacement_writes_a_multi_tile_directory_for_the_streamed_copy() {
+    use re_tex::tex::Layout;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = "natives/STM/ui/large.tex.241106027";
+    let mut base = tex(64, 64, 0, true);
+    base[4..8].copy_from_slice(&241106027u32.to_le_bytes());
+    base[28..32].copy_from_slice(&0x6001u32.to_le_bytes());
+    let mut full = tex(512, 512, 0, false);
+    full[4..8].copy_from_slice(&241106027u32.to_le_bytes());
+    // The input has one indexed mip stored verbatim.
+    full.splice(56..56, [512u32 * 512 * 4, 0].into_iter().flat_map(u32::to_le_bytes));
+    let archive = open(
+        dir.path(),
+        &[(path, base), ("natives/STM/streaming/ui/large.tex.241106027", full)],
+    );
+    // Different runs per tile make a constant stride or a swapped directory entry visible.
+    let picture = image::RgbaImage::from_fn(512, 512, |x, y| {
+        image::Rgba([(x >> (y / 32 % 8)) as u8, (y / 32) as u8, 0, 255])
+    });
+    let parts = archive
+        .replace_texture(archive.resolve(path).unwrap(), &picture)
+        .unwrap();
+    let full = Tex::from_bytes(parts[1].bytes.clone()).unwrap();
+    assert!(matches!(full.layout, Layout::GDeflate(_)));
+    let stream = &full.as_bytes()[64..];
+    assert_eq!(&stream[..4], &[4, 251, 16, 0]);
+    let directory: Vec<_> = stream[8..72]
+        .chunks_exact(4)
+        .map(|word| u32::from_le_bytes(word.try_into().unwrap()) as usize)
+        .collect();
+    assert!(directory[1..].windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(directory[15] + directory[0], stream.len() - 72);
+    assert_eq!(full.to_rgba_image(0).unwrap(), picture);
+}

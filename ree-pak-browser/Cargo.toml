@@ -7,7 +7,7 @@ description = "Read-only virtual file system over RE Engine pak sets: discovery,
 
 [features]
 # Writing textures, with a compressor in C++.
-encode = ["dep:image_dds"]
+encode = ["dep:image_dds", "dep:gdeflate"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -23,6 +23,7 @@ ddsfile = "0.5.2"
 num-traits = "0.2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "encode", "image"], optional = true }
+gdeflate = { version = "0.4.1", optional = true }
 rayon = "1.11"
 rustc-hash = "2.1"
 regex = "1"
